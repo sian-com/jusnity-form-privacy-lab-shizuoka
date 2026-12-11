@@ -1,4 +1,4 @@
-name: jusnity-lab-d102-main
+name: jusnity-lab-d102-solution
 
 services:
   db:
@@ -22,5 +22,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:${LAB_PORT:-21120}:8000"

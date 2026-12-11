@@ -43,7 +43,7 @@ CREATE TABLE form_responses (
     submitted_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 閲覧・設定変更の記録用（main ではアプリが一切書き込まない）
+-- 閲覧・公開・設定変更の記録（アプリは INSERT のみ。回答の中身やトークンは書かない）
 CREATE TABLE form_audit_logs (
     log_id       BIGSERIAL PRIMARY KEY,
     actor_ref    TEXT NOT NULL,
@@ -59,9 +59,9 @@ INSERT INTO staff_users (staff_id, display_name, dept_code, api_token) VALUES
   (2, '担当 二郎（主催課・共同編集者）',     'lab_dept_event', 'tok_staff_editor'),
   (3, '担当 三郎（別の課）',                 'lab_dept_other', 'tok_staff_other');
 
--- 個人情報を集める申込フォーム：設定不備で「結果の概要を表示する」が有効なまま公開されている
+-- 個人情報を集める申込フォーム：「結果の概要を表示する」に当たる設定を無効にして公開する
 INSERT INTO forms (form_id, form_code, title, owner_staff_id, show_summary, is_published) VALUES
-  (1, 'lab-training-2026', '地域活動リーダー研修会 参加申込（架空）', 1, TRUE, TRUE),
+  (1, 'lab-training-2026', '地域活動リーダー研修会 参加申込（架空）', 1, FALSE, TRUE),
   (2, 'lab-survey-2026',   '研修会の感想アンケート（架空・個人情報なし）', 1, TRUE, TRUE);
 SELECT setval('forms_form_id_seq', 100);
 
@@ -86,6 +86,15 @@ INSERT INTO form_responses (form_id, answers) VALUES
   (2, '{"satisfaction": "満足",     "comment": "架空の感想コメントA"}'),
   (2, '{"satisfaction": "やや満足", "comment": "架空の感想コメントB"}');
 
--- 権限設定の不備：アプリ接続ロールが全テーブル（監査記録を含む）を更新・削除できる
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO lab_form_app;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO lab_form_app;
+-- アプリ接続ロールは必要な操作だけ。監査記録は INSERT のみ（読み取り・更新・削除は不可）
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO lab_form_app;
+GRANT SELECT ON staff_users TO lab_form_app;
+GRANT SELECT, INSERT ON forms TO lab_form_app;
+GRANT UPDATE (show_summary, is_published) ON forms TO lab_form_app;
+GRANT SELECT ON form_editors TO lab_form_app;
+GRANT SELECT, INSERT ON form_fields TO lab_form_app;
+GRANT SELECT, INSERT ON form_responses TO lab_form_app;
+GRANT INSERT ON form_audit_logs TO lab_form_app;
+GRANT USAGE ON SEQUENCE forms_form_id_seq, form_fields_field_id_seq, form_responses_response_id_seq,
+  form_audit_logs_log_id_seq TO lab_form_app;

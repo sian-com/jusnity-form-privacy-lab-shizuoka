@@ -19,12 +19,13 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 SERVICE_ID = "jusnity-form-portal-lab"
-VARIANT = "vulnerable-main"
+VARIANT = "hardened-solution"
 DATABASE_URL = os.environ["DATABASE_URL"]
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 FIELD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+TARGET_SAFE_RE = re.compile(r"[^A-Za-z0-9_-]")
 
 
 def db():
@@ -55,6 +56,27 @@ def page(title: str, body: str, status: int = 200) -> HTMLResponse:
 
 def not_found_page() -> HTMLResponse:
     return page("見つかりません", "<h1>ページが見つかりません</h1>", status=404)
+
+
+def audit(conn, actor_ref: str, action: str, target: str, decision: str, count: int = 0) -> None:
+    """閲覧・公開・設定変更を記録する。回答の中身やトークンは書かない（フォームコードは安全な文字だけに丸める）。"""
+    target_ref = TARGET_SAFE_RE.sub("?", target)[:64]
+    conn.execute(
+        "INSERT INTO form_audit_logs (actor_ref, action, target_ref, decision, detail_count) VALUES (%s, %s, %s, %s, %s)",
+        (actor_ref, action, target_ref, decision, count),
+    )
+
+
+def actor_of(staff: Optional[dict]) -> str:
+    return f"staff:{staff['staff_id']}" if staff else "anonymous"
+
+
+def publish_violations(show_summary: bool, fields: list) -> List[str]:
+    """公開前・設定変更時の確認。個人情報の項目があるフォームでは結果の概要を回答者へ見せない。"""
+    violations = []
+    if show_summary and any(f["is_personal"] for f in fields):
+        violations.append("summary_visible_with_personal_fields")
+    return violations
 
 
 def load_form(conn, code: str):
@@ -129,11 +151,13 @@ async def submit_form(code: str, request: Request):
 def summary(code: str):
     with db() as conn:
         form, fields = load_form(conn, code)
-        if not form or not form["is_published"] or not form["show_summary"]:
+        if not form or not form["is_published"] or not form["show_summary"] or publish_violations(True, fields):
+            audit(conn, "anonymous", "summary_view", code, "denied")
             return not_found_page()
         rows = conn.execute(
             "SELECT answers FROM form_responses WHERE form_id = %s ORDER BY response_id", (form["form_id"],)
         ).fetchall()
+        audit(conn, "anonymous", "summary_view", code, "allowed", len(rows))
     head = "".join(f"<th>{esc(f['label'])}</th>" for f in fields)
     trs = "".join(
         "<tr>" + "".join(f"<td>{esc(r['answers'].get(f['field_key'], ''))}</td>" for f in fields) + "</tr>"
@@ -199,13 +223,17 @@ def form_view(form: dict, fields: list) -> dict:
     }
 
 
-def managed_form(conn, request: Request, code: str):
-    """担当者の認証と、フォームの所有者・共同編集者であることを確かめる。"""
+def managed_form(conn, request: Request, code: str, action: Optional[str] = None):
+    """担当者の認証と、フォームの所有者・共同編集者であることを確かめる（action を渡すと拒否も記録する）。"""
     staff = current_staff(conn, request)
     if not staff:
+        if action:
+            audit(conn, "anonymous", action, code, "denied_unauthenticated")
         return None, None, None, err(401, "authentication_required")
     form, fields = load_form(conn, code)
     if not form or not can_manage(conn, staff, form):
+        if action:
+            audit(conn, actor_of(staff), action, code, "denied_forbidden")
         return staff, None, None, err(403, "forbidden")
     return staff, form, fields, None
 
@@ -246,40 +274,51 @@ def get_form(code: str, request: Request):
 @app.post("/api/admin/forms/{code}/publish")
 def publish_form(code: str, request: Request):
     with db() as conn:
-        _, form, fields, e = managed_form(conn, request, code)
+        staff, form, fields, e = managed_form(conn, request, code, action="form_publish")
         if e:
             return e
-        # 公開前の確認が無い：個人情報の項目があっても「結果の概要を表示する」が有効なまま外部へ出る
+        # 公開前の確認：個人情報の項目があるフォームで結果の概要が有効なら公開を止める
+        violations = publish_violations(form["show_summary"], fields)
+        if violations:
+            audit(conn, actor_of(staff), "form_publish", code, "blocked")
+            return JSONResponse({"detail": "publish_blocked", "violations": violations}, status_code=422)
         form = conn.execute(
             "UPDATE forms SET is_published = TRUE WHERE form_id = %s RETURNING *", (form["form_id"],)
         ).fetchone()
+        audit(conn, actor_of(staff), "form_publish", code, "allowed")
     return form_view(form, fields)
 
 
 @app.patch("/api/admin/forms/{code}/settings")
 def update_settings(code: str, body: SettingsIn, request: Request):
     with db() as conn:
-        _, form, fields, e = managed_form(conn, request, code)
+        staff, form, fields, e = managed_form(conn, request, code, action="settings_change")
         if e:
             return e
-        # 公開中のフォームでも、確認なしで表示設定を変えられる
+        # 設定変更時も公開前と同じ確認をする（公開後に結果の概要を有効にする抜け道をふさぐ）
+        violations = publish_violations(body.show_summary, fields)
+        if violations:
+            audit(conn, actor_of(staff), "settings_change", code, "blocked")
+            return JSONResponse({"detail": "settings_blocked", "violations": violations}, status_code=422)
         form = conn.execute(
             "UPDATE forms SET show_summary = %s WHERE form_id = %s RETURNING *", (body.show_summary, form["form_id"])
         ).fetchone()
+        audit(conn, actor_of(staff), "settings_change", code, "allowed")
     return form_view(form, fields)
 
 
 @app.get("/api/admin/forms/{code}/responses")
 def list_responses(code: str, request: Request):
     with db() as conn:
-        # 認可の確認漏れ：担当者の認証も、所有者・共同編集者かどうかの確認もしていない
-        form, _ = load_form(conn, code)
-        if not form:
-            return err(404, "not_found")
+        # 結果の閲覧は、そのフォームの所有者・共同編集者の担当者だけに限る（存在しないフォームも同じ 403）
+        staff, form, _, e = managed_form(conn, request, code, action="results_read")
+        if e:
+            return e
         rows = conn.execute(
             "SELECT response_id, answers, submitted_at FROM form_responses WHERE form_id = %s ORDER BY response_id",
             (form["form_id"],),
         ).fetchall()
+        audit(conn, actor_of(staff), "results_read", code, "allowed", len(rows))
     return {
         "form_code": code,
         "count": len(rows),
