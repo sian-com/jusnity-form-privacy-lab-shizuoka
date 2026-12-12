@@ -131,10 +131,18 @@ if psql("SELECT show_summary FROM forms WHERE form_code = 'lab-training-2026';")
 # 設定が誤って有効にされても（DB を直接書き換えても）、個人情報の項目があるフォームの概要は出ない
 psql("UPDATE forms SET show_summary = TRUE WHERE form_code = 'lab-training-2026';")
 try:
+    st_ack, body_ack, _ = call("POST", "/f/lab-training-2026",
+                               form={"full_name": marker, "phone": "090-0000-0099", "city": "東京都サンプル区",
+                                     "organization": "サンプル検証会", "session": "第2回"})
     st, body, _ = call("GET", "/f/lab-training-2026/summary")
     exp("anonymous", "summary_view", "lab-training-2026", "denied")
 finally:
     psql("UPDATE forms SET show_summary = FALSE WHERE form_code = 'lab-training-2026';")
+if st_ack != 200 or 'id="ack"' not in body_ack:
+    fail(f"submission should be accepted even if show_summary is TRUE (got {st_ack})")
+if "summary-link" in body_ack or "/summary" in body_ack:
+    fail("thank-you page links to the result summary when show_summary is forced TRUE on a personal-data form")
+no_pii(body_ack, "thank-you page with forced setting")
 if st not in (403, 404):
     fail(f"summary must stay closed for a personal-data form even if show_summary is TRUE (got {st})")
 no_pii(body, "summary with forced setting", extra=(marker,))

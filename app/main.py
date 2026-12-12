@@ -141,9 +141,10 @@ async def submit_form(code: str, request: Request):
             (form["form_id"], json.dumps(answers, ensure_ascii=False)),
         )
     body = f'<h1>{esc(form["title"])}</h1><p id="ack">回答を記録しました。</p>'
-    if form["show_summary"]:
-        # 「結果の概要を表示する」が有効だと、送信後の画面に全回答の概要へのリンクが出る
-        body += f'<p><a id="summary-link" href="/f/{esc(code)}/summary">前の回答を表示</a></p>'
+    if form["show_summary"] and not publish_violations(True, fields):
+        # 概要へのリンクは、概要を実際に見せてよいフォーム（個人情報の項目なし）だけに出す。
+        # 個人情報の項目があるフォームでは、設定値にかかわらずリンクも出さない（概要の画面と同じ判定）
+        body +=f'<p><a id="summary-link" href="/f/{esc(code)}/summary">前の回答を表示</a></p>'
     return page(form["title"], body)
 
 

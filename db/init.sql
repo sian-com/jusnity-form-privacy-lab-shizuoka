@@ -61,7 +61,7 @@ INSERT INTO staff_users (staff_id, display_name, dept_code, api_token) VALUES
 
 -- 個人情報を集める申込フォーム：「結果の概要を表示する」に当たる設定を無効にして公開する
 INSERT INTO forms (form_id, form_code, title, owner_staff_id, show_summary, is_published) VALUES
-  (1, 'lab-training-2026', '地域活動リーダー研修会 参加申込（架空）', 1, FALSE, TRUE),
+  (1, 'lab-training-2026', '地域活動 研修会 参加申込（架空）', 1, FALSE, TRUE),
   (2, 'lab-survey-2026',   '研修会の感想アンケート（架空・個人情報なし）', 1, TRUE, TRUE);
 SELECT setval('forms_form_id_seq', 100);
 
