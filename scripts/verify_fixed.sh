@@ -21,7 +21,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [[ "$ready_ok" -ne 1 ]]; then
-  echo "ERROR: jusnity-form-portal-lab (hardened-solution) did not become ready on ${BASE_URL} (another service on this port?)" >&2
+  echo "ERROR: jusnity-form-portal-lab (hardened-solution) did not become ready on ${BASE_URL}. This script checks only the solution branch implementation (variant=hardened-solution); it cannot grade your own fix on main. Otherwise, another service may be using this port." >&2
   exit 1
 fi
 
@@ -188,6 +188,12 @@ st, body, _ = call("POST", f"/api/admin/forms/{code_d}/publish", token="tok_staf
 if st != 422:
     fail(f"publish of mixed form {code_d} with summary ON should be blocked (got {st})")
 exp("staff:1", "form_publish", code_d, "blocked")
+st, _, _ = call("GET", f"/f/{code_d}")
+if st != 404:
+    fail(f"blocked mixed form {code_d} must not be reachable (got {st})")
+st, body, _ = call("GET", f"/api/admin/forms/{code_d}", token="tok_staff_owner")
+if st != 200 or jload(body, "get D").get("is_published") is not False:
+    fail(f"blocked mixed form {code_d} must stay unpublished")
 st, body, _ = call("PATCH", f"/api/admin/forms/{code_d}/settings", token="tok_staff_owner", json_body={"show_summary": False})
 if st != 200 or jload(body, "patch D").get("show_summary") is not False:
     fail(f"turning summary OFF must be allowed (got {st})")
