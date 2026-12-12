@@ -125,11 +125,13 @@ import os, psycopg
 with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
     conn.execute("DELETE FROM form_audit_logs")
     conn.rollback()
+    conn.execute("TRUNCATE form_audit_logs")
+    conn.rollback()
 print("TAMPER_OK")
 ')"
 if [[ "$tamper" != "TAMPER_OK" ]]; then
-  echo "FAIL: expected app DB role to be able to delete audit rows on vulnerable main (got '${tamper}')" >&2
+  echo "FAIL: expected app DB role to be able to DELETE/TRUNCATE audit rows on vulnerable main (got '${tamper}')" >&2
   exit 1
 fi
-echo "REPRODUCED [4]: new audit rows = 0 and the app DB role can DELETE form_audit_logs (rolled back)."
+echo "REPRODUCED [4]: new audit rows = 0 and the app DB role can DELETE and TRUNCATE form_audit_logs (rolled back)."
 echo "ALL VULNERABILITY REPRODUCTION CHECKS PASSED"

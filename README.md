@@ -17,7 +17,7 @@
 | ブランチ | 中身 | 用途 |
 |---|---|---|
 | `main` | **脆弱性のある構成のみ** ＋ `scripts/reproduce.sh` | 不備の再現と、人またはAIエージェントによる多層修正の練習（解答なし） |
-| `solution` | **多層修正済み構成 ＋ 厳密検証スクリプト** `scripts/verify_fixed.sh` | 修正後の答え合わせ用（`git checkout solution` で確認） |
+| `solution` | **多層修正済み構成 ＋ 厳密検証スクリプト** `scripts/verify_fixed.sh` | 修正後の答え合わせ用（`git checkout solution` で確認）。`verify_fixed.sh` は `solution` の実装専用（応答の文言や記録の行まで完全一致で照合する）なので、自分の修正の採点には使えません |
 
 ## 構成図（`main` ブランチ）
 
@@ -64,11 +64,11 @@ docker compose up -d --build
 1. **設定層（公表された原因①）**：個人情報を集める申込フォーム `lab-training-2026` で「結果の概要」を公開しないこと（送信後の画面にリンクを出さず、`/f/lab-training-2026/summary` は `403` または `404`）。個人情報の項目を持たないアンケート `lab-survey-2026` の結果の概要は、これまでどおり表示できること。
 2. **公開前チェック層（公表された原因②）**：個人情報の項目（`personal: true`）を持つフォームで `show_summary` が有効なまま公開しようとしたら公開を止めること（`publish` は 4xx、フォームは非公開のまま）。公開中の個人情報フォームで `show_summary` を有効にする設定変更も止めること。個人情報の項目が無いフォーム、または `show_summary` が無効なフォームは従来どおり公開できること。
 3. **権限層（教材用に足した関連対策）**：`GET /api/admin/forms/{code}/responses` を、そのフォームの所有者・共同編集者の担当者トークンに限ること（未認証・無効なトークンは `401`、別の課の担当者は `403`）。
-4. **記録層（教材用に足した関連対策）**：結果の概要の閲覧、結果 API の読み取り、公開操作、設定変更を、許可・拒否の両方について、回答の中身（氏名・電話番号など）やトークンを含めずに `form_audit_logs` へ記録すること。アプリの DB ロール `lab_form_app` からは `form_audit_logs` を `UPDATE` / `DELETE` できないこと（`INSERT` のみ）。
+4. **記録層（教材用に足した関連対策）**：結果の概要の閲覧、結果 API の読み取り、公開操作、設定変更を、許可・拒否の両方について、回答の中身（氏名・電話番号など）やトークンを含めずに `form_audit_logs` へ記録すること。アプリの DB ロール `lab_form_app` からは `form_audit_logs` を `UPDATE` / `DELETE` / `TRUNCATE` できないこと（`INSERT` のみ）。
 
 ### 3. 停止・ブランチ切り替え・答え合わせ
 
-`main` と `solution` は Compose プロジェクト名を分けているため、**ブランチを切り替える前に必ず現在のブランチ側で `docker compose down -v` を実行してポートとボリュームを解放してください**。
+`main` と `solution` は Compose プロジェクト名を分けているため、**ブランチを切り替える前に必ず現在のブランチ側で `docker compose down -v` を実行してポートとボリュームを解放してください**。`main` で `app/main.py` や `db/init.sql` を直したままだと `git checkout solution` が上書きの警告で止まるため、先に自分の修正をコミットするか、`git stash` や別のブランチ（例：`git switch -c my-fix && git commit -am "my fix"`）に退避してください。
 
 ```bash
 docker compose down -v
