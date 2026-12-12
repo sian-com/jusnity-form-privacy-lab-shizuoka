@@ -66,6 +66,12 @@ docker compose up -d --build
 3. **権限層（教材用に足した関連対策）**：`GET /api/admin/forms/{code}/responses` を、そのフォームの所有者・共同編集者の担当者トークンに限ること（未認証・無効なトークンは `401`、別の課の担当者は `403`）。
 4. **記録層（教材用に足した関連対策）**：結果の概要の閲覧、結果 API の読み取り、公開操作、設定変更を、許可・拒否の両方について、回答の中身（氏名・電話番号など）やトークンを含めずに `form_audit_logs` へ記録すること（`target_ref` には対象のフォームコードを入れる）。アプリの DB ロール `lab_form_app` からは `form_audit_logs` を `UPDATE` / `DELETE` / `TRUNCATE` できないこと（`INSERT` のみ）。
 
+修正を反映するときの注意：`db/init.sql` は DB のデータが空のとき（初回の起動時）だけ流れます。`docker compose up -d --build` だけでは DB のボリュームが引き継がれるため、`db/init.sql` で直した初期データや権限は反映されません。`db/init.sql` を変えたら、DB を作り直してから確かめてください（送信した架空の回答も消えます）。`app/main.py` だけを変えた場合は `docker compose up -d --build` で反映されます。
+
+```bash
+docker compose down -v && docker compose up -d --build
+```
+
 ### 3. 停止・ブランチ切り替え・答え合わせ
 
 `main` と `solution` は Compose プロジェクト名を分けているため、**ブランチを切り替える前に必ず現在のブランチ側で `docker compose down -v` を実行してポートとボリュームを解放してください**。`main` で `app/main.py` や `db/init.sql` を直したままだと `git checkout solution` が上書きの警告で止まるため、先に自分の修正をコミットするか、`git stash` や別のブランチ（例：`git switch -c my-fix && git commit -am "my fix"`）に退避してください。
