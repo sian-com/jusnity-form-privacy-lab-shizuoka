@@ -22,6 +22,12 @@ if [[ "$ready_ok" -ne 1 ]]; then
   echo "ERROR: jusnity-form-portal-lab did not become ready on ${BASE_URL} (another service on this port?)" >&2
   exit 1
 fi
+variant="$(printf '%s' "$resp" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("variant",""))' 2>/dev/null || true)"
+if [[ "$variant" != "vulnerable-main" ]]; then
+  # 自分で直した main や solution に当てたときは、下の検査が失敗するのが正しい結果。
+  # 別ブランチのコンテナが残っていないかだけ注意を促し、判定は実際の振る舞いで行う。
+  echo "WARN: the running app reports variant='${variant}', not 'vulnerable-main'. If you did not intend to test a fixed build, run 'docker compose down -v' on the other branch and start main again." >&2
+fi
 
 pre_logs="$(docker compose exec -T db psql -U postgres -d lab_forms -t -A -c "SELECT count(*) FROM form_audit_logs;")"
 if ! [[ "$pre_logs" =~ ^[0-9]+$ ]]; then
