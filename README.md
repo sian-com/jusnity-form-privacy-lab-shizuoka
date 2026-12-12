@@ -80,6 +80,6 @@ docker compose down -v
 
 ## 関連リンク（Jusnity）
 
-- 解説記事：[申込フォームの設定不備による個人情報の閲覧とは｜静岡県の事例（109名）とDocker公開ラボ（Jusnity）](https://jusnity.shian.space/blog/form-privacy-lab-shizuoka/)
+- 解説記事：[申込フォームの設定不備による個人情報の閲覧とは｜静岡県の事例とDocker公開ラボ（Jusnity）](https://jusnity.shian.space/blog/form-privacy-lab-shizuoka/)
 - 実践演習の例題：[Jusnity の例題一覧](https://jusnity.shian.space/drills/)
 - 法人研修・相談：[お問い合わせ（初回相談・見積もり無料）](https://jusnity.shian.space/contact/)
