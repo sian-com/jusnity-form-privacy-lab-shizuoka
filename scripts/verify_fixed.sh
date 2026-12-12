@@ -204,6 +204,12 @@ if st != 200 or jload(body, "publish D").get("is_published") is not True:
 exp("staff:1", "form_publish", code_d, "allowed")
 
 code_b = create("検証用B（個人情報＋概要なし）", False, [{"key": "full_name", "label": "氏名", "personal": True}])
+# 公開前の設定変更で概要を有効にしてから公開する抜け道も止まること（公開状態を問わず設定変更を確かめる）
+st, body, _ = call("PATCH", f"/api/admin/forms/{code_b}/settings", token="tok_staff_owner", json_body={"show_summary": True})
+d = jload(body, "patch B before publish")
+if st != 422 or d.get("detail") != "settings_blocked":
+    fail(f"enabling summary on unpublished personal form {code_b} should be blocked (got {st} {d})")
+exp("staff:1", "settings_change", code_b, "blocked")
 st, body, _ = call("POST", f"/api/admin/forms/{code_b}/publish", token="tok_staff_owner")
 if st != 200 or jload(body, "publish B").get("is_published") is not True:
     fail(f"safe personal form {code_b} should publish (got {st})")
@@ -244,7 +250,7 @@ st, _, _ = call("POST", f"/api/admin/forms/{code_b}/publish", token="tok_staff_o
 if st != 403:
     fail(f"other-department publish should be 403 (got {st})")
 exp("staff:3", "form_publish", code_b, "denied_forbidden")
-print(f"PASS [2]: unsafe publish ({code_a}, {code_d}) and unsafe settings change ({code_b}) blocked; safe publish/settings and non-personal summary work.")
+print(f"PASS [2]: unsafe publish ({code_a}, {code_d}) and unsafe settings change before/after publish ({code_b}) blocked; safe publish/settings and non-personal summary work.")
 
 # ------------------------------------------------------------------ [3]
 print("=== [3] Layer 3 (results authz): only the owner/editor of the form can read its responses ===")
