@@ -144,7 +144,7 @@ async def submit_form(code: str, request: Request):
     if form["show_summary"] and not publish_violations(True, fields):
         # 概要へのリンクは、概要を実際に見せてよいフォーム（個人情報の項目なし）だけに出す。
         # 個人情報の項目があるフォームでは、設定値にかかわらずリンクも出さない（概要の画面と同じ判定）
-        body +=f'<p><a id="summary-link" href="/f/{esc(code)}/summary">前の回答を表示</a></p>'
+        body += f'<p><a id="summary-link" href="/f/{esc(code)}/summary">前の回答を表示</a></p>'
     return page(form["title"], body)
 
 
